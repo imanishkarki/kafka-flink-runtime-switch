@@ -1,0 +1,100 @@
+plugins {
+    id 'java'
+    id 'org.springframework.boot' version '3.3.10' // Downgrade from 3.5.12
+    id 'io.spring.dependency-management' version '1.1.7'
+    id 'com.github.johnrengelman.shadow' version '8.1.1' // Essential for creating "Fat JARs"
+}
+
+group = 'com.swift'
+version = '0.0.1-SNAPSHOT'
+description = 'flink-kafka-demo'
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(21)
+    }
+}
+
+configurations {
+    compileOnly {
+        extendsFrom annotationProcessor
+    }
+}
+
+repositories {
+    mavenCentral()
+}
+
+// ⚠️ CRITICAL: Disable standard Spring Boot JARs to avoid Flink conflicts
+bootJar { enabled = false }
+jar { enabled = false }
+
+repositories {
+    mavenCentral()
+}
+
+ext {
+    flinkVersion = '1.18.0'
+    // Kafka connector version is independent of Flink version now
+    kafkaConnectorVersion = '3.0.1-1.18'
+    jdbcConnectorVersion = '3.1.2-1.18'
+
+    springCloudVersion = "2023.0.5"
+}
+
+// ✅ Spring Cloud BOM (CRITICAL)
+dependencyManagement {
+    imports {
+        mavenBom "org.springframework.cloud:spring-cloud-dependencies:${springCloudVersion}"
+    }
+}
+dependencies {
+
+    // 1. Core Flink dependencies (PROVIDED by the cluster - use compileOnly)
+    compileOnly "org.apache.flink:flink-streaming-java:${flinkVersion}"
+    compileOnly "org.apache.flink:flink-clients:${flinkVersion}"
+
+    // 2. Connectors (MUST be in the JAR - use implementation)
+    implementation "org.apache.flink:flink-connector-kafka:${kafkaConnectorVersion}"
+
+    // 3. Formats (For JSON/Avro processing)
+    implementation "org.apache.flink:flink-json:${flinkVersion}"
+
+    // 5. Logging Bridge (Crucial for Flink Cluster)
+    runtimeOnly "org.apache.logging.log4j:log4j-to-slf4j:2.20.0"
+
+    implementation 'org.springframework.boot:spring-boot-starter-web'
+
+    implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
+    compileOnly 'org.projectlombok:lombok'
+    annotationProcessor 'org.projectlombok:lombok'
+    developmentOnly 'org.springframework.boot:spring-boot-devtools'
+    runtimeOnly 'org.postgresql:postgresql'
+    testImplementation 'org.springframework.boot:spring-boot-starter-data-jpa-test'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+
+    implementation 'org.springframework.kafka:spring-kafka'
+    implementation 'com.fasterxml.jackson.core:jackson-databind'
+    implementation "org.apache.flink:flink-connector-jdbc:${jdbcConnectorVersion}"
+
+    // Allows the app to connect to the Config Server
+    implementation 'org.springframework.cloud:spring-cloud-starter-config'
+    // Essential for the /actuator/refresh endpoint to switch modes at runtime
+    implementation 'org.springframework.boot:spring-boot-starter-actuator'
+   implementation 'org.springframework.cloud:spring-cloud-starter'
+
+}
+
+tasks.named('test') {
+    useJUnitPlatform()
+}
+
+// ⚠️ CRITICAL: ShadowJar configuration for Flink
+shadowJar {
+    archiveClassifier.set('fat')
+    // Exclude Spring Boot's internal launcher to keep the JAR clean for Flink
+    dependencies {
+        exclude(dependency('org.springframework.boot:spring-boot-loader'))
+    }
+    mergeServiceFiles() // Essential for Spring & Flink to find their internal factories
+}

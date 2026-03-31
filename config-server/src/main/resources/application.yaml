@@ -1,0 +1,14 @@
+server:
+  port: 8888
+
+spring:
+  application:
+    name: config-server
+  profiles:
+    active: native  # Correctly defines the profile
+  cloud:
+    config:
+      server:
+        native:
+          # Points to your Windows D: drive repository
+          search-locations: file:///D:/swift-config-repo/
